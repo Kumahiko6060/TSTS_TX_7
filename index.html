@@ -1,0 +1,75 @@
+<div id="app">
+    <div id="status-panel">
+        <div id="status">WAITING FOR SE...</div>
+        <div id="gas-status" style="font-size: 0.8em; color: var(--neon-blue);">GAS: IDLE</div>
+    </div>
+
+    <div id="monitor" style="font-size: 1.2rem; background: rgba(0,0,0,0.3); padding: 10px; border-radius: 8px;">
+        OFFLINE
+    </div>
+
+    <div id="controls">
+        <button id="start-btn" onclick="init7()">START AS SENDER (7)</button>
+    </div>
+</div>
+
+<script>
+    let lastGasSentTime = 0;
+    const GAS_INTERVAL = 100; // 0.1秒間隔
+    const gasUrl = "YOUR_GAS_WEB_APP_URL"; // デプロイしたURL
+
+    // 7専用の初期化
+    function init7() {
+        const peer = new Peer('TSTS-7'); // 固定ID
+        
+        peer.on('open', (id) => {
+            document.getElementById('status').innerText = "7 READY: " + id;
+        });
+
+        // 重心側(SE)からの接続を待機
+        peer.on('connection', (c) => {
+            c.on('data', (data) => {
+                const now = Date.now();
+                const se = JSON.parse(data); // SEからのJSON
+
+                // GASへの送信制御
+                if (now - lastGasSentTime > GAS_INTERVAL) {
+                    lastGasSentTime = now;
+                    
+                    const payload = {
+                        t: now,
+                        cH: se.cH,
+                        cX: se.cX,
+                        seY: se.rY,
+                        svY: rAccY.toFixed(3), // 7の横G
+                        lat: currentLat,
+                        lon: currentLon
+                    };
+
+                    fetch(gasUrl, {
+                        method: 'POST',
+                        mode: 'no-cors',
+                        body: JSON.stringify(payload)
+                    });
+
+                    // UI更新: 「今送った中身」を表示
+                    document.getElementById('gas-status').innerText = "GAS: SENDING...";
+                    document.getElementById('monitor').innerHTML = `
+                        <span style="color:var(--neon-green)">重心高: ${se.cH}</span><br>
+                        重心前後: ${se.cX}<br>
+                        ステア差分: ${(rAccY - se.rY).toFixed(3)}
+                    `;
+                }
+            });
+            document.getElementById('status').innerText = "CONNECTED TO SE";
+        });
+    }
+
+    // 7自身のセンサー取得（Physicsは計算しない）
+    window.addEventListener('devicemotion', (e) => {
+        const acc = e.accelerationIncludingGravity;
+        if (acc) {
+            rAccY = Math.abs(acc.y - offY); // 7側の横Gだけは計算しておく
+        }
+    });
+</script>
